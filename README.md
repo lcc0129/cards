@@ -9,3 +9,5 @@
 - 側欄的計分表記下每一局和累計分數。
 
 連線透過公開的免費 MQTT 伺服器（先試 Eclipse 與 shiftr.io 的 443 埠，連不上再改用 HiveMQ、EMQX）。
+
+音效來自 SFX Kit by Wyzowl（CC0 1.0），經 @fastmotion/sfx 取得，說明見 sounds/LICENSE.txt。

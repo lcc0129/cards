@@ -1,0 +1,3 @@
+這個資料夾的音效來自 SFX Kit by Wyzowl（https://github.com/wyzowl/sfx-kit），
+經 @fastmotion/sfx 套件取得，授權為 CC0 1.0（公眾領域，可自由使用、不需標註）。
+檔案經過剪掉開頭空白、統一音量並轉成 MP3。

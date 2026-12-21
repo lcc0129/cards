@@ -1337,7 +1337,7 @@ addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('tut').hidden){$('tut').h
 const SND={on:true,c:null,nb:null};
 try{SND.on=localStorage.getItem('cards-snd')!=='0'}catch(e){}
 function actx(){if(!SND.c){const A=window.AudioContext||window.webkitAudioContext;if(!A)return null;try{SND.c=new A()}catch(e){return null}}bus(SND.c);if(SND.c.state==='suspended')SND.c.resume().catch(()=>{});return SND.c}
-document.addEventListener('pointerdown',()=>{SND.g=1;if(SND.on)actx()},true);
+document.addEventListener('pointerdown',()=>{SND.g=1;if(SND.on){const c=actx();if(c)loadS(c)}},true);
 function bus(c){if(!c._o){const k=c.createDynamicsCompressor();k.threshold.value=-6;k.ratio.value=6;k.attack.value=.001;k.release.value=.12;k.connect(c.destination);c._o=k}return c._o}
 function nz(c){if(!SND.nb){const n=c.sampleRate*.6|0;SND.nb=c.createBuffer(1,n,c.sampleRate);const d=SND.nb.getChannelData(0);for(let i=0;i<n;i++)d[i]=Math.random()*2-1}return SND.nb}
 function env(c,t,g,dur){const e=c.createGain();e.gain.setValueAtTime(.0001,t);e.gain.exponentialRampToValueAtTime(g,t+.004);e.gain.exponentialRampToValueAtTime(.0001,t+dur);e.connect(bus(c));return e}
@@ -1345,8 +1345,36 @@ function osc(c,t,f,f2,g,dur,type){const o=c.createOscillator();o.type=type||'sin
 function hiss(c,t,type,f,f2,q,g,dur){const n=c.createBufferSource();n.buffer=nz(c);const b=c.createBiquadFilter();b.type=type;b.frequency.setValueAtTime(f,t);if(f2)b.frequency.exponentialRampToValueAtTime(f2,t+dur);b.Q.value=q;n.connect(b).connect(env(c,t,g,dur));n.start(t);n.stop(t+dur+.05)}
 /* 紙牌拍在絨布上：短促的紙張摩擦聲加一點悶響 */
 function slap(c,t,g){hiss(c,t,'bandpass',3200,1400,.9,g*.5,.05);hiss(c,t+.004,'lowpass',900,300,.7,g*.6,.07);osc(c,t,150,80,g*.35,.07)}
+/* 真實錄音音效（CC0，見 sounds/LICENSE.txt）；載入失敗時改用合成音 */
+let SLD=false;
+const SN=['card-slide','card-touch','paper','tile','snap','tile-slide','impact','heavy','flip','chips','tap','turn','bad','bust','win','hu','lose','draw','pop'],SB={};let SL=null;
+function loadS(c){if(SL)return SL;SL=Promise.all(SN.map(n=>fetch('sounds/'+n+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(a=>new Promise((res,rej)=>c.decodeAudioData(a,res,rej))).then(b=>{SB[n]=b}).catch(()=>{}))).then(()=>{SLD=true});return SL}
+function ps(c,n,t,g,rate){const b=SB[n];if(!b)return false;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=rate||(.96+Math.random()*.08);const v=c.createGain();v.gain.value=g;s.connect(v).connect(bus(c));s.start(t);return true}
+const REC={
+  play:(c,t)=>ps(c,'card-slide',t,.75)&&ps(c,'card-touch',t+.05,.8),
+  bomb:(c,t)=>ps(c,'card-slide',t,.7)&&ps(c,'heavy',t+.05,.75),
+  pass:(c,t)=>ps(c,'tap',t,.45),
+  cov:(c,t)=>ps(c,'paper',t,.7),
+  deal:(c,t)=>{let ok=true;for(let k=0;k<6;k++)ok=ps(c,'card-slide',t+k*.075,.4,.9+Math.random()*.25)&&ok;return ok},
+  hit:(c,t)=>ps(c,'card-slide',t,.6)&&ps(c,'card-touch',t+.05,.6),
+  flip:(c,t)=>ps(c,'flip',t,.7),
+  chip:(c,t)=>ps(c,'chips',t,.55),
+  fin:(c,t)=>ps(c,'card-touch',t,.8)&&ps(c,'draw',t+.08,.6),
+  turn:(c,t)=>ps(c,'turn',t,.4),
+  pop:(c,t)=>ps(c,'pop',t,.6),
+  bust:(c,t)=>ps(c,'bust',t,.65),
+  bad:(c,t)=>ps(c,'bad',t,.45),
+  win:(c,t)=>ps(c,'win',t,.7),
+  lose:(c,t)=>ps(c,'lose',t,.55),
+  draw:(c,t)=>ps(c,'draw',t,.55),
+  tile:(c,t)=>ps(c,'tile',t,.95)&&ps(c,'snap',t+.005,.22,1.15),
+  pong:(c,t)=>ps(c,'tile-slide',t,.7)&&ps(c,'tile',t+.12,.8)&&ps(c,'tile',t+.2,.6),
+  kong:(c,t)=>ps(c,'tile-slide',t,.7)&&ps(c,'impact',t+.1,.7)&&ps(c,'tile',t+.18,.7),
+  hu:(c,t)=>ps(c,'tile',t,.9)&&ps(c,'hu',t+.08,.8)};
 function sfx(name,delay){
   if(!SND.on||!SND.g)return;const c=actx();if(!c)return;const t=c.currentTime+.01+(delay||0);
+  loadS(c);if(!SLD)return;if(REC[name]&&REC[name](c,t))return;
+  if(name==='tile'||name==='pong'||name==='kong')name='play';if(name==='hu')name='win';
   switch(name){
     case'play':slap(c,t,.8);break;
     case'bomb':slap(c,t,.9);slap(c,t+.07,.9);hiss(c,t+.1,'lowpass',700,120,.7,.6,.4);osc(c,t+.1,110,40,.5,.35);break;
@@ -1372,8 +1400,8 @@ function fx(){
   if(s.ln>FX.ln){const e=s.lg[s.lg.length-1],k=e&&e[2];
     if(k==='end'){let r=0;
       if(me>=0){if(T.g==='b2'){const p=s.fin.indexOf(me);r=p===0?1:p===3?-1:0}else if(T.g==='s7'){const p=S7.place(s,me);r=p===1?1:p===4?-1:0}else if(T.g==='mj'){r=s.res&&!s.res.draw?(s.res.w===me?1:s.res.pay[me]<0?-1:0):0}else if(s.p[me].in||s.p[me].res!=null)r=Math.sign(s.p[me].res||0)}
-      sfx(me<0?'draw':r>0?'win':r<0?'lose':'draw')}
-    else if(k&&k!=='info')sfx(k)}
+      sfx(me<0?'draw':r>0?(T.g==='mj'?'hu':'win'):r<0?'lose':'draw')}
+    else if(k&&k!=='info')sfx(T.g==='mj'?({play:'tile',hit:'pong',bomb:'kong',flip:'tile'}[k]||k):k)}
   FX.ln=s.ln;
   const mt=me>=0&&G[T.g].pending(s).includes(me);if(mt&&!FX.turn&&NET)sfx('turn',.15);FX.turn=mt;
 }
