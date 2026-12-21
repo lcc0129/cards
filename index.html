@@ -500,7 +500,8 @@ const RULES={
 
 /* ---------- 不用 Claude 帳號的連線（在 claude.ai 以外打開這一頁時使用） ---------- */
 const MQ=(()=>{
-  const BR=window.__BROKER?[window.__BROKER]:['wss://broker.hivemq.com:8884/mqtt','wss://broker.emqx.io:8084/mqtt'];
+  /* 先試 443 埠的伺服器，學校或公司網路比較不會擋 */
+  const BR=window.__BROKER?[{u:window.__BROKER}]:[{u:'wss://mqtt.eclipseprojects.io:443/mqtt'},{u:'wss://public.cloud.shiftr.io:443',o:{username:'public',password:'public'}},{u:'wss://broker.hivemq.com:8884/mqtt'},{u:'wss://broker.emqx.io:8084/mqtt'}];
   const LIB=['https://unpkg.com/mqtt@5.10.1/dist/mqtt.min.js','https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js'];
   const PRE='tw-cards-b2s7bj/v2/';
   let libP=null;
@@ -509,17 +510,18 @@ const MQ=(()=>{
     libP=(async()=>{for(const u of LIB){try{await new Promise((res,rej)=>{const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s)});if(window.mqtt)return}catch(e){}}throw{code:'no_lib'}})();
     libP.catch(()=>{libP=null});return libP;
   }
-  function connect(url,id,will){return new Promise((res,rej)=>{
-    let c,done=false;try{c=window.mqtt.connect(url,{clientId:id,clean:true,keepalive:20,reconnectPeriod:2000,connectTimeout:6000,will})}catch(e){rej(e);return}
+  function connect(b,id,will){return new Promise((res,rej)=>{
+    let c,done=false;try{c=window.mqtt.connect(b.u,Object.assign({clientId:id,clean:true,keepalive:20,reconnectPeriod:2000,connectTimeout:6000,will},b.o||{}))}catch(e){rej(e);return}
     const t=setTimeout(()=>{if(!done){done=true;c.end(true);rej({code:'timeout'})}},7000);
     c.once('connect',()=>{if(done)return;done=true;clearTimeout(t);res(c)});
     c.once('error',e=>{if(done)return;done=true;clearTimeout(t);c.end(true);rej(e)});
   })}
-  async function join(name){
+  async function join(name,pref){
     await loadLib();
     const rnd=(()=>{try{return[...crypto.getRandomValues(new Uint32Array(2))].map(x=>x.toString(36)).join('')}catch(e){return Math.random().toString(36).slice(2,12)}})(),me='p'+rnd,topic=PRE+name;
     const will={topic,payload:JSON.stringify({t:'_bye',from:me}),qos:0,retain:false};
-    let c=null;for(const u of BR){try{c=await connect(u,me,will);break}catch(e){}}
+    const order=BR.map((b,i)=>i);if(pref>0&&pref<BR.length){order.splice(pref,1);order.unshift(pref)}
+    let c=null,bi=-1;for(const i of order){try{c=await connect(BR[i],me,will);bi=i;break}catch(e){}}
     if(!c)throw{code:'no_server'};
     const pres={},H={},PL=new Set(),CL=new Set();let myPres={},open=true;
     const peers=()=>[{peer:me,sameTab:true,presence:myPres,kind:'viewer'}].concat(Object.keys(pres).map(k=>({peer:k,sameTab:false,presence:pres[k].p,kind:'viewer'})));
@@ -546,7 +548,7 @@ const MQ=(()=>{
       onPeers(f){PL.add(f);return()=>PL.delete(f)},
       onConnection(f){CL.add(f);return()=>CL.delete(f)},
       presence(p){myPres=Object.assign({},myPres,p);send({t:'_p',from:me,d:myPres});return Promise.resolve()},
-      peers,
+      peers,bi,
       leave(){send({t:'_bye',from:me});open=false;clearInterval(hb);try{c.end()}catch(e){}return Promise.resolve()}
     };
   }
@@ -560,6 +562,7 @@ if(!saved.nk)try{const o=JSON.parse(localStorage.getItem('cards-v1')||'{}');if(o
 NK=typeof saved.nk==='string'&&saved.nk.trim()?saved.nk.slice(0,12):'玩家'+(100+Math.random()*900|0);
 if(saved.sort==='s')sortBy='s';
 const INV=(()=>{try{const t=new URLSearchParams(location.search).get('t');return t&&/^[a-z0-9]{4}$/.test(t)?t:''}catch(e){return''}})();
+const INVB=(()=>{try{return parseInt(new URLSearchParams(location.search).get('b'),10)|0}catch(e){return 0}})();
 
 function newT(g){
   const seats=[0,1,2,3].map(i=>i===0?{k:'h',p:ME,nk:NK}:g==='bj'?{k:'x',p:null,nk:''}:{k:'ai',p:null,nk:AIN[i]});
@@ -572,7 +575,7 @@ const pos=i=>{const m=Math.max(0,mySeat());return(i-m+4)%4};
 function nm(i,me){if(i<0)return T&&T.g==='bj'?'莊家':'';if(me!==false&&i===mySeat())return'你';const s=T.seats[i];return s.k==='x'?'空位':s.nk||'座位'+(i+1)}
 function snap(){return{tab:TAB,nk:NK,sort:sortBy,solo:SOLO}}
 function persist(){try{localStorage.setItem('cards-v2',JSON.stringify(snap()))}catch(e){}}
-function inviteURL(){if(!NET)return'';try{const u=new URL(location.href);u.search='?t='+NET.code;u.hash=HOF[T?T.g:NET.g]||'';return u.href}catch(e){return''}}
+function inviteURL(){if(!NET)return'';try{const u=new URL(location.href);u.search='?t='+NET.code+(NET.r.bi>0?'&b='+NET.r.bi:'');u.hash=HOF[T?T.g:NET.g]||'';return u.href}catch(e){return''}}
 
 /* ---------- 房主：套用動作、排程電腦、廣播 ---------- */
 function hostApply(i,a){const e=G[T.g].act(T.s,i,a);if(e)return e;changed();return null}
@@ -907,7 +910,7 @@ async function joinTable(code){
   if(!ROOM||NET)return;
   if(!/^[a-z0-9]{4}$/.test(code)){netMsg='桌號是 4 個英文字母或數字';renderNet();return}
   netMsg='加入中…';renderNet();let r;
-  try{r=await ROOM.join('t-'+code)}catch(e){netMsg='加入失敗：'+netErr(e);renderNet();return}
+  try{r=await ROOM.join('t-'+code,code===INV?INVB:0)}catch(e){netMsg='加入失敗：'+netErr(e);renderNet();return}
   NET={r,code,host:false,un:[],kicked:new Set(),seen:{}};
   const p=await myPeer(r);if(!p){r.leave().catch(()=>{});NET=null;netMsg='連不上，請再試一次';renderNet();return}
   ME=p;clearTimeout(timer);T=null;netMsg='連線中，等房主回應…';sel.clear();FX={};
