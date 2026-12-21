@@ -93,6 +93,11 @@ h2 small{font:400 14px/1.3 "Noto Sans TC",system-ui,sans-serif;color:var(--sub)}
 .panel .btns button.pri{background:var(--red);border-color:var(--red);color:#fff}
 .panel input{min-height:44px;width:100%;padding:0 12px;border-radius:12px;border:1px solid var(--ln);background:var(--btn);color:inherit;font:inherit;font-size:16px}
 .fld{display:grid;gap:4px}.fld span{font-size:14px;color:var(--sub)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--btn);border:1px solid var(--ln);border-radius:12px;padding:3px}
+.seg button{min-height:40px;border:0;border-radius:9px;background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}.seg button[aria-pressed=true]{background:var(--red);color:#fff}
+.hand .hc,.mhand .ht{touch-action:none}
+.hand .cd.drag,.mhand .mt.drag{z-index:5;transition:none;opacity:.9;box-shadow:0 8px 16px rgba(0,0,0,.45)}
+.hand .cd.ins,.mhand .mt.ins{box-shadow:-4px 0 0 var(--gold)}
 .join{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
 .join button{min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--ln);background:var(--btn);color:inherit;font-family:inherit;font-size:16px;font-weight:600;cursor:pointer}
 .note{margin:0;font-size:15px;color:var(--sub)}
@@ -172,6 +177,7 @@ details p{margin:6px 0}
   <aside class="panel">
     <h2>線上牌桌</h2>
     <div id="net" class="fld"></div>
+    <div id="lvb" class="fld"></div>
     <h2 id="sch">計分表</h2>
     <div class="scw"><table class="sc" id="score"></table></div>
     <div class="btns" id="scb"></div>
@@ -307,7 +313,9 @@ const B2=(()=>{
     return null;
   }
   function pending(s){return s.over<0?[s.turn]:[]}
-  function ai(s,i){
+  function ai(s,i,lv){
+    if(lv==='e'&&Math.random()<.45){let o=combos(s.h[i]).map(c=>({c,k:cls(c)})).filter(o=>o.k&&beats(o.k,s.cur&&s.cur.k));if(s.first)o=o.filter(x=>x.c.includes(8));
+      if(s.cur&&(!o.length||Math.random()<.3))return{t:'pass'};if(o.length){const x=o[Math.random()*o.length|0];return{t:'play',c:x.c}}}
     const h=s.h[i],opp=[1,2,3].map(d=>(i+d)%4).filter(j=>s.h[j].length).map(j=>s.h[j].length),minO=opp.length?Math.min(...opp):13;
     const seen=new Set([...h,...s.played]),unseen=[];for(let c=0;c<52;c++)if(!seen.has(c))unseen.push(c);
     const ub={};for(const c of unseen)(ub[rk(c)]=ub[rk(c)]||[]).push(c);
@@ -380,8 +388,9 @@ const S7=(()=>{
     return null;
   }
   function pending(s){return s.over?[]:[s.turn]}
-  function ai(s,i){
+  function ai(s,i,lv){
     const h=s.h[i],mine=new Set(h),L0=legal(s,i);
+    if(lv==='e'&&Math.random()<.5)return L0.length?{t:'play',c:L0[Math.random()*L0.length|0]}:{t:'cov',c:h[Math.random()*h.length|0]};
     const on=c=>{const t=s.tb[su(c)];return t&&rk(c)>=t[0]&&rk(c)<=t[1]};
     const blocked=new Set(s.cov[i]);
     function beyond(c,d){const out=[];for(let n=rk(c)+d;n>=1&&n<=13;n+=d)out.push((n-1)*4+su(c));return out}
@@ -707,7 +716,110 @@ const MJ=(()=>{
       if(v>bs){bs=v;best=k}}
     return best;
   }
-  function ai(s,i){
+  /* 向聽數：還差幾步聽牌（0 = 聽牌，-1 = 胡）。need = 還要湊幾組 */
+  const SM=new Map();
+  function shanten(c,need){
+    const key=need+c.join('');const m0=SM.get(key);if(m0!==undefined)return m0;
+    let best=99;
+    (function go(i,m,p,q){
+      while(i<34&&!c[i])i++;
+      if(i===34){const s=2*(need-m)-Math.min(p,need-m)-q;if(s<best)best=s;return}
+      if(2*(need-m)-(need-m)-1>=best&&false)return;
+      if(c[i]>=3){c[i]-=3;go(i,m+1,p,q);c[i]+=3}
+      if(i<27&&i%9<=6&&c[i+1]&&c[i+2]){c[i]--;c[i+1]--;c[i+2]--;go(i,m+1,p,q);c[i]++;c[i+1]++;c[i+2]++}
+      if(c[i]>=2){c[i]-=2;if(!q)go(i,m,p,1);if(m+p<need)go(i,m,p+1,q);c[i]+=2}
+      if(i<27&&m+p<need){const n=i%9;
+        if(n<=7&&c[i+1]){c[i]--;c[i+1]--;go(i,m,p+1,q);c[i]++;c[i+1]++}
+        if(n<=6&&c[i+2]){c[i]--;c[i+2]--;go(i,m,p+1,q);c[i]++;c[i+2]++}}
+      const x=c[i];c[i]=0;go(i+1,m,p,q);c[i]=x;
+    })(0,0,0,0);
+    if(SM.size>300000)SM.clear();SM.set(key,best);return best;
+  }
+  function seen(s){
+    const v=new Array(34).fill(0),add=k=>{if(k>=0&&k<34)v[k]++};
+    s.d.forEach(d=>d.forEach(add));
+    s.m.forEach(ms=>ms.forEach(m=>{if(m.t==='chow'){add(m.k);add(m.k+1);add(m.k+2)}else for(let n=0;n<(m.t==='pong'?3:4);n++)add(m.k)}));
+    return v;
+  }
+  /* 進張：摸到哪些牌會更接近胡牌，總共還剩幾張 */
+  function ukeire(c,need,sh,vis){
+    let u=0;
+    for(let t=0;t<34;t++){const left=4-vis[t]-c[t];if(left<=0)continue;
+      if(t<27){const n=t%9;let near=c[t];for(const d of[-2,-1,1,2]){const x=n+d;if(x>=0&&x<9&&c[t+d])near=1}if(!near)continue}else if(!c[t])continue;
+      c[t]++;if(shanten(c,need)<sh)u+=left;c[t]--}
+    return u;
+  }
+  /* 危險度：別家快胡時，打他打過的牌（現物）或場上已見三張的字牌比較安全 */
+  function danger(s,i,k){
+    let d=0;
+    for(let o=0;o<4;o++){if(o===i)continue;
+      const threat=s.m[o].length>=4?1:0;if(!threat)continue;
+      if(s.d[o].includes(k))continue;
+      let v=1;if(k>=27){const vis=seen(s)[k];v=vis>=3?0:vis===2?.3:.8}
+      else{const n=k%9;v=n===0||n===8?.7:n===1||n===7?.85:1}
+      d+=v*threat;
+    }
+    return d;
+  }
+  function smartDis(s,i,lv){
+    const h=s.h[i],c=cnt(h),need=5-s.m[i].length,vis=seen(s);
+    const w=seatW(s,i),valTile=k=>k>=31||k===27||k===27+w;
+    let best=h[0],bs=-1e9;
+    for(const k of new Set(h)){
+      c[k]--;const sh=shanten(c,need);const u=ukeire(c,need,sh,vis);c[k]++;
+      let v=-sh*100+u;
+      if(valTile(k)&&c[k]>=2)v-=3;
+      if(k>=27&&c[k]===1)v+=vis[k]>=2?1.5:.6;
+      if(lv==='h'){const dz=danger(s,i,k);v-=dz*(sh>=3?12:sh===2?4:sh===1?1:0)}
+      v+=Math.random()*.01;
+      if(v>bs){bs=v;best=k}
+    }
+    return best;
+  }
+  /* 吃碰之後的最佳向聽（還要再打一張） */
+  function afterMeld(c,need){let b=99;for(let k=0;k<34;k++)if(c[k]){c[k]--;const x=shanten(c,need);c[k]++;if(x<b)b=x}return b}
+  function aiE(s,i){
+    if(s.ph==='turn'){
+      const h=s.h[i];if(canWin(h)&&(s.drawn!==null||(s.first&&i===s.dealer)))return{t:'hu'};
+      const ko=kongOpts(s,i);if(ko.length)return{t:'kong',k:ko[0].k};
+      return{t:'dis',k:Math.random()<.35?h[Math.random()*h.length|0]:bestDis(h)};
+    }
+    const o=(s.cl&&s.cl.o[i])||[];
+    if(o.some(x=>x.t==='hu'))return{t:'hu'};
+    const pg=o.find(x=>x.t==='pong');if(pg&&Math.random()<.5)return{t:'pong'};
+    return{t:'pass'};
+  }
+  function ai(s,i,lv){
+    if(lv==='e')return aiE(s,i);
+    if(lv==='o')return aiOld(s,i);
+    if(s.ph==='turn'){
+      const h=s.h[i];if(canWin(h)&&(s.drawn!==null||(s.first&&i===s.dealer)))return{t:'hu'};
+      const need=5-s.m[i].length,c=cnt(h);
+      for(const o of kongOpts(s,i)){
+        if(o.t==='akong')return{t:'kong',k:o.k};
+        c[o.k]-=4;const a=afterMeld(c,need-1)<=afterMeld(Object.assign(c.slice(),{[o.k]:c[o.k]+4}),need);c[o.k]+=4;if(a)return{t:'kong',k:o.k};
+      }
+      return{t:'dis',k:smartDis(s,i,lv)};
+    }
+    if(s.ph==='claim'){
+      const o=s.cl.o[i]||[],k=s.cl.k,c=cnt(s.h[i]),need=5-s.m[i].length,w=seatW(s,i);
+      if(o.some(x=>x.t==='hu'))return{t:'hu'};
+      const cur=shanten(c,need),vis=seen(s),men=s.m[i].every(m=>m.t==='ckong');
+      const curU=ukeire(c,need,cur,vis);
+      const valTile=k>=31||k===27||k===27+w;
+      const pk=o.find(x=>x.t==='pong');
+      if(pk){c[k]-=2;const a=afterMeld(c,need-1);c[k]+=2;
+        if(a<cur||(valTile&&a<=cur))return{t:'pong'};
+}
+      if(o.some(x=>x.t==='kong')){c[k]-=3;const a=shanten(c,need-1);c[k]+=3;if(a<=cur)return{t:'kong'}}
+      let bc=null,ba=cur;
+      for(const x of o.filter(x=>x.t==='chow')){c[x.c[0]]--;c[x.c[1]]--;const a=afterMeld(c,need-1);c[x.c[0]]++;c[x.c[1]]++;if(a<ba){ba=a;bc=x}}
+      if(bc&&!(lv==='h'&&men&&cur<=1&&ba===cur-1&&curU>=8))return{t:'chow',c:bc.c};
+      return{t:'pass'};
+    }
+    return{t:'pass'};
+  }
+  function aiOld(s,i){
     if(s.ph==='turn'){
       const h=s.h[i];if(canWin(h)&&(s.drawn!==null||(s.first&&i===s.dealer)))return{t:'hu'};
       const ko=kongOpts(s,i);if(ko.length)return{t:'kong',k:ko[0].k};
@@ -734,7 +846,7 @@ const MJ=(()=>{
     s.wall=shuffle(w);
   }
   const tn=k=>k<27?['一','二','三','四','五','六','七','八','九'][k%9]+['萬','筒','條'][k/9|0]:k<34?['東','南','西','北','中','發','白'][k-27]:FL[k-34];
-  return{init,act,pending,ai,delay,again,reset,fix,canWin,kongOpts,claimOpts,decomp,tai,bestDis,seatW,tn,FL,WN,LEFT,MAXH,DI};
+  return{init,act,pending,ai,delay,again,reset,fix,canWin,kongOpts,claimOpts,decomp,tai,bestDis,smartDis,shanten,seatW,tn,FL,WN,LEFT,MAXH,DI};
 })();
 
 if(typeof module==='object')module.exports={B2,S7,BJ,MJ,rk,su,bp,cname};
@@ -824,6 +936,8 @@ const MQ=(()=>{
 /* ---------- 狀態 ---------- */
 let TAB='b2',SOLO={},T=null,NET=null,ME='local',ROOM,ROOMST='wait',LOBBY=[],NK='',sel=new Set(),sortBy='r',msg='',msgErr=false,timer=null,BET=50,FX={},netMsg='',scArm=false,copied='';
 let saved={};try{saved=JSON.parse(localStorage.getItem('cards-v2')||'{}')||{}}catch(e){}
+let LV='n';try{const v=localStorage.getItem('cards-lv');if(v==='e'||v==='n'||v==='h')LV=v}catch(e){}
+const CUST={};let DRAG=null,dragJust=false;
 if(!saved.nk)try{const o=JSON.parse(localStorage.getItem('cards-v1')||'{}');if(o&&typeof o.nk==='string')saved.nk=o.nk}catch(e){}
 NK=typeof saved.nk==='string'&&saved.nk.trim()?saved.nk.slice(0,12):'玩家'+(100+Math.random()*900|0);
 if(saved.sort==='s')sortBy='s';
@@ -853,7 +967,7 @@ function sched(){
   const g=G[T.g],s=T.s;
   if(g.auto&&g.auto(s)){timer=setTimeout(()=>{if(T&&T.s===s){g.step(s);changed()}},g.auto(s));return}
   const p=g.pending(s).filter(i=>T.seats[i].k==='ai');
-  if(p.length){const i=p[0];timer=setTimeout(()=>{if(!T||T.s!==s)return;const e=g.act(s,i,g.ai(s,i));if(e){console.warn(e);return}changed()},typeof g.delay==='function'?g.delay(s):g.delay)}
+  if(p.length){const i=p[0];timer=setTimeout(()=>{if(!T||T.s!==s)return;const e=g.act(s,i,g.ai(s,i,LV));if(e){console.warn(e);return}changed()},typeof g.delay==='function'?g.delay(s):g.delay)}
 }
 function nextRound(){if(!amHost())return;T.s=G[T.g].init(T.s,T.seats);sel.clear();msg='';changed()}
 function pub(){
@@ -883,12 +997,15 @@ function doAct(a){
 /* ---------- 畫面 ---------- */
 const ch=(c,x)=>c<0?`<span class="cd bk ${x||''}"></span>`:`<span class="cd${su(c)%3?' r':''} ${x||''}" data-c="${c}"><i>${RK[rk(c)]}<br>${SU[su(c)]}</i><b>${SU[su(c)]}</b></span>`;
 const AREA=['me','o3','o2','o1'];
+function ordH(h){const b=sortH(h),c=CUST[T.g];if(!c||c.rd!==T.s.rd)return b;const set=new Set(h),a=c.list.filter(x=>set.has(x));return a.concat(b.filter(x=>!a.includes(x)))}
 function sortH(h){const a=h.slice();if(T.g==='b2')return sortBy==='r'?a.sort((x,y)=>bp(x)-bp(y)):a.sort((x,y)=>su(y)-su(x)||bp(x)-bp(y));return a.sort((x,y)=>su(y)-su(x)||rk(x)-rk(y))}
 function tag(i){const s=T.seats[i];if(s.k==='ai')return'<span class="tag">電腦</span>';if(s.k==='x')return'';const t=[];if(NET&&s.p===T.host)t.push('房主');if(i===mySeat())t.push('你');return t.length?`<span class="tag">${t.join('・')}</span>`:''}
 function seatBox(i,inner,x){const s=T.s,turn=G[T.g].pending(s).includes(i);
   return`<div class="seat ${AREA[pos(i)]}${turn?' turn':''}${x?' '+x:''}" data-seat="${i}"><div class="nm">${esc(nm(i,false))}</div>${tag(i)}${inner}</div>`}
 
+let RLATER=false;
 function render(){
+  if(DRAG){RLATER=true;return}RLATER=false;
   document.querySelectorAll('nav a').forEach(a=>{const g=HASH[a.getAttribute('href').slice(1)];if(g===(T?T.g:TAB))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});
   const F=$('felt');
   if(!T){F.className='felt';F.innerHTML=`<div class="wait">${esc(netMsg||'連線中，等房主回應…')}</div>`;renderSide();return}
@@ -934,7 +1051,7 @@ function rB2(){
   else mid=`<div class="cap">${esc(nm(s.turn))} ${s.turn===me?'自由出牌':'出牌中…'}</div>`;
   if(s.over<0&&s.fin.length)mid+=`<div class="cap">已出完：${s.fin.map((i,r)=>'第'+(r+1)+'名 '+esc(nm(i))).join('、')}</div>`;
   out+=`<div class="mid">${mid}</div>`;
-  const h=me>=0?sortH(s.h[me]):[],myT=me>=0&&s.over<0&&s.turn===me&&h.length>0;
+  const h=me>=0?ordH(s.h[me]):[],myT=me>=0&&s.over<0&&s.turn===me&&h.length>0;
   for(const c of [...sel])if(!h.includes(c))sel.delete(c);
   const lm=me>=0?s.last[me]:null;
   out+=`<div class="me">
@@ -962,7 +1079,7 @@ function rS7(){
     mid=resBox(me>=0?(S7.place(s,me)===1?'你罰分最少，第一名！':'你是第 '+S7.place(s,me)+' 名'):nm(ord[0])+' 罰分最少',rows)}
   else mid=`<div class="s7">${[3,2,1,0].map(u=>{const t=s.tb[u];return`<div>${[...Array(13)].map((_,j)=>{const n=j+1,c=(n-1)*4+u;return t&&n>=t[0]&&n<=t[1]?ch(c,''):`<span class="slot">${n===7?SU[u]+'7':''}</span>`}).join('')}</div>`}).join('')}</div>`;
   out+=`<div class="mid">${mid}</div>`;
-  const h=me>=0?sortH(s.h[me]):[],myT=me>=0&&!s.over&&s.turn===me,leg=myT?S7.legal(s,me):[];
+  const h=me>=0?ordH(s.h[me]):[],myT=me>=0&&!s.over&&s.turn===me,leg=myT?S7.legal(s,me):[];
   for(const c of [...sel])if(!h.includes(c))sel.delete(c);
   const c0=[...sel][0],can=c0!==undefined;
   out+=`<div class="me">
@@ -1077,8 +1194,11 @@ function rMJ(){
   }
   out+=`<div class="mid">${mid}</div>`;
   let disp=[];
-  if(me>=0){disp=s.h[me].slice().sort((a,b)=>a-b);
-    if(s.ph==='turn'&&s.turn===me&&s.drawn!==null&&disp.includes(s.drawn)){disp.splice(disp.indexOf(s.drawn),1);disp.push(s.drawn)}}
+  if(me>=0){const pool=s.h[me].slice().sort((a,b)=>a-b);let dk=null;
+    if(s.ph==='turn'&&s.turn===me&&s.drawn!==null&&pool.includes(s.drawn)){pool.splice(pool.indexOf(s.drawn),1);dk=s.drawn}
+    const cu=CUST.mj&&CUST.mj.rd===s.rd?CUST.mj.list:null;
+    if(cu){const n={};pool.forEach(k=>n[k]=(n[k]||0)+1);cu.forEach(k=>{if(n[k]){disp.push(k);n[k]--}});pool.forEach(k=>{if(n[k]){disp.push(k);n[k]--}})}else disp=pool;
+    if(dk!==null)disp.push(dk)}
   if(MDISP.join()!==disp.join())MSEL=-1;MDISP=disp;
   const myTurn=me>=0&&s.ph==='turn'&&s.turn===me,dr=myTurn&&s.drawn!==null&&disp.length%3===2;
   let ctl='';
@@ -1136,8 +1256,13 @@ function renderSide(){
   if(T){const s=T.s;renderScore();
     $('log').innerHTML=s.lg.slice().reverse().map(([i,t])=>`<li>${i>=0?esc(nm(i))+'：':''}${esc(t)}</li>`).join('')}
   else{$('score').innerHTML='';$('scb').innerHTML='';$('log').innerHTML=''}
-  renderNet();
+  renderLv();renderNet();
 }
+function renderLv(){
+  const L=[['e','簡單'],['n','普通'],['h','困難']];
+  $('lvb').innerHTML=amHost()?`<span>電腦強度</span><div class="seg">${L.map(([k,t])=>`<button data-lv="${k}" aria-pressed="${LV===k}">${t}</button>`).join('')}</div>`:'<span>電腦強度由房主決定</span>';
+}
+$('lvb').addEventListener('click',e=>{const b=e.target.closest('[data-lv]');if(!b||!amHost())return;LV=b.dataset.lv;try{localStorage.setItem('cards-lv',LV)}catch(x){}renderLv()});
 function renderNet(){
   const N=$('net');if(N.contains(document.activeElement)&&document.activeElement.tagName==='INPUT'&&document.activeElement.id!=='inv')return;
   const nick=`<label class="fld"><span>你的暱稱</span><input id="nk" maxlength="12" value="${esc(NK)}" autocomplete="nickname"></label>`;
@@ -1255,9 +1380,30 @@ function fx(){
 $('snd').onclick=()=>{SND.on=!SND.on;try{localStorage.setItem('cards-snd',SND.on?'1':'0')}catch(e){}sndUI();if(SND.on){actx();sfx('play')}};
 function sndUI(){$('snd').setAttribute('aria-pressed',String(SND.on));$('snd').textContent=SND.on?'音效開':'音效關'}
 
+/* ---------- 拖曳手牌調整順序 ---------- */
+const HSEL='.hand .hc,.mhand .ht';
+$('felt').addEventListener('pointerdown',e=>{const el=e.target.closest(HSEL);if(!el||e.button>0)return;DRAG={el,box:el.parentNode,x:e.clientX,y:e.clientY,on:false,id:e.pointerId,from:[...el.parentNode.children].indexOf(el),to:null}});
+addEventListener('pointermove',e=>{
+  if(!DRAG||e.pointerId!==DRAG.id)return;if(!DRAG.el.isConnected){DRAG=null;return}
+  const dx=e.clientX-DRAG.x,dy=e.clientY-DRAG.y;
+  if(!DRAG.on){if(Math.hypot(dx,dy)<10)return;DRAG.on=true;DRAG.el.classList.add('drag')}
+  e.preventDefault();DRAG.el.style.transform=`translate(${dx}px,${dy}px)`;
+  const kids=[...DRAG.box.children];let best=DRAG.from,bd=1e9;
+  kids.forEach((k,j)=>{if(k===DRAG.el)return;const r=k.getBoundingClientRect(),d=Math.hypot(e.clientX-(r.left+r.width/2),e.clientY-(r.top+r.height/2));if(d<bd){bd=d;best=j}});
+  kids.forEach(k=>k.classList.remove('ins'));if(best!==DRAG.from)kids[best].classList.add('ins');DRAG.to=best;
+},{passive:false});
+function dragEnd(e,ok){
+  if(!DRAG||e.pointerId!==DRAG.id)return;const d=DRAG;DRAG=null;if(!d.on){if(RLATER)setTimeout(render,0);return}
+  dragJust=true;setTimeout(()=>{dragJust=false},60);
+  if(!ok||d.to==null||d.to===d.from||!T){render();return}
+  const g=T.g,arr=g==='mj'?MDISP.slice():[...d.box.children].map(k=>+k.dataset.c);
+  arr.splice(d.to,0,arr.splice(d.from,1)[0]);CUST[g]={rd:T.s.rd,list:arr};MSEL=-1;sel.clear();render();
+}
+addEventListener('pointerup',e=>dragEnd(e,true));addEventListener('pointercancel',e=>dragEnd(e,false));
+
 /* ---------- 點擊 ---------- */
 $('felt').addEventListener('click',e=>{
-  if(!T)return;const me=mySeat();
+  if(!T||dragJust)return;const me=mySeat();
   const mtile=e.target.closest('.ht');
   if(mtile&&T.g==='mj'){const x=+mtile.dataset.x;MSEL=MSEL===x?-1:x;msg='';sfx('pass');render();return}
   const c=e.target.closest('.hc');
@@ -1273,9 +1419,9 @@ $('felt').addEventListener('click',e=>{
     if(a==='ckong'){doAct({t:'kong'});return}
     if(a==='pong'){doAct({t:'pong'});return}
     if(a==='chow'){doAct({t:'chow',c:b.dataset.c.split(',').map(Number)});return}
-    if(a==='mhint'){const k=MJ.bestDis(T.s.h[me].slice());MSEL=MDISP.lastIndexOf(k);msg='建議打 '+MJ.tn(k);render();return}
+    if(a==='mhint'){const k=MJ.smartDis(T.s,me,'h');MSEL=MDISP.lastIndexOf(k);msg='建議打 '+MJ.tn(k);render();return}
   }
-  if(a==='sort'){sortBy=sortBy==='r'?'s':'r';persist();render();return}
+  if(a==='sort'){sortBy=sortBy==='r'?'s':'r';CUST[T.g]=null;persist();render();return}
   if(a==='clear'){sel.clear();render();return}
   if(a==='hint'){const h=B2.ai(JSON.parse(JSON.stringify(T.s)),me);sel=new Set(h.t==='play'?h.c:[]);msg=h.t==='play'?'建議出這幾張':'建議 Pass';render();return}
   if(a==='bclr'){BET=0;render();return}
