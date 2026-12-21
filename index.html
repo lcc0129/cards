@@ -1347,52 +1347,14 @@ function hiss(c,t,type,f,f2,q,g,dur){const n=c.createBufferSource();n.buffer=nz(
 function slap(c,t,g){hiss(c,t,'bandpass',3200,1400,.9,g*.5,.05);hiss(c,t+.004,'lowpass',900,300,.7,g*.6,.07);osc(c,t,150,80,g*.35,.07)}
 /* 真實錄音音效（CC0，見 sounds/LICENSE.txt）；載入失敗時改用合成音 */
 let SLD=false;
-const SN=['card-slide','card-touch','paper','tile','snap','tile-slide','impact','heavy','flip','chips','tap','turn','bad','bust','win','hu','lose','draw','pop'],SB={};let SL=null;
+const SN=['card','tile'],SB={};let SL=null;
 function loadS(c){if(SL)return SL;SL=Promise.all(SN.map(n=>fetch('sounds/'+n+'.mp3').then(r=>{if(!r.ok)throw 0;return r.arrayBuffer()}).then(a=>new Promise((res,rej)=>c.decodeAudioData(a,res,rej))).then(b=>{SB[n]=b}).catch(()=>{}))).then(()=>{SLD=true});return SL}
-function ps(c,n,t,g,rate){const b=SB[n];if(!b)return false;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=rate||(.96+Math.random()*.08);const v=c.createGain();v.gain.value=g;s.connect(v).connect(bus(c));s.start(t);return true}
-const REC={
-  play:(c,t)=>ps(c,'card-slide',t,.75)&&ps(c,'card-touch',t+.05,.8),
-  bomb:(c,t)=>ps(c,'card-slide',t,.7)&&ps(c,'heavy',t+.05,.75),
-  pass:(c,t)=>ps(c,'tap',t,.45),
-  cov:(c,t)=>ps(c,'paper',t,.7),
-  deal:(c,t)=>{let ok=true;for(let k=0;k<6;k++)ok=ps(c,'card-slide',t+k*.075,.4,.9+Math.random()*.25)&&ok;return ok},
-  hit:(c,t)=>ps(c,'card-slide',t,.6)&&ps(c,'card-touch',t+.05,.6),
-  flip:(c,t)=>ps(c,'flip',t,.7),
-  chip:(c,t)=>ps(c,'chips',t,.55),
-  fin:(c,t)=>ps(c,'card-touch',t,.8)&&ps(c,'draw',t+.08,.6),
-  turn:(c,t)=>ps(c,'turn',t,.4),
-  pop:(c,t)=>ps(c,'pop',t,.6),
-  bust:(c,t)=>ps(c,'bust',t,.65),
-  bad:(c,t)=>ps(c,'bad',t,.45),
-  win:(c,t)=>ps(c,'win',t,.7),
-  lose:(c,t)=>ps(c,'lose',t,.55),
-  draw:(c,t)=>ps(c,'draw',t,.55),
-  tile:(c,t)=>ps(c,'tile',t,.95)&&ps(c,'snap',t+.005,.22,1.15),
-  pong:(c,t)=>ps(c,'tile-slide',t,.7)&&ps(c,'tile',t+.12,.8)&&ps(c,'tile',t+.2,.6),
-  kong:(c,t)=>ps(c,'tile-slide',t,.7)&&ps(c,'impact',t+.1,.7)&&ps(c,'tile',t+.18,.7),
-  hu:(c,t)=>ps(c,'tile',t,.9)&&ps(c,'hu',t+.08,.8)};
+function ps(c,n,t,g){const b=SB[n];if(!b)return;const s=c.createBufferSource();s.buffer=b;s.playbackRate.value=.97+Math.random()*.06;const v=c.createGain();v.gain.value=g;s.connect(v).connect(bus(c));s.start(t)}
+/* 只有出牌有聲音：紙牌放到桌上輕輕一聲，麻將打牌敲桌一聲 */
+const SFX={play:'card',bomb:'card',cov:'card',hit:'card',tile:'tile',pong:'tile',kong:'tile'};
 function sfx(name,delay){
   if(!SND.on||!SND.g)return;const c=actx();if(!c)return;const t=c.currentTime+.01+(delay||0);
-  loadS(c);if(!SLD)return;if(REC[name]&&REC[name](c,t))return;
-  if(name==='tile'||name==='pong'||name==='kong')name='play';if(name==='hu')name='win';
-  switch(name){
-    case'play':slap(c,t,.8);break;
-    case'bomb':slap(c,t,.9);slap(c,t+.07,.9);hiss(c,t+.1,'lowpass',700,120,.7,.6,.4);osc(c,t+.1,110,40,.5,.35);break;
-    case'pass':osc(c,t,700,640,.07,.09,'triangle');break;
-    case'cov':hiss(c,t,'bandpass',1800,900,1,.25,.12);slap(c,t+.08,.4);break;
-    case'deal':for(let k=0;k<7;k++)hiss(c,t+k*.065,'bandpass',3600,1800,1.1,.2,.045);break;
-    case'hit':slap(c,t,.6);break;
-    case'flip':hiss(c,t,'bandpass',1200,3400,1.2,.2,.08);slap(c,t+.07,.5);break;
-    case'chip':[0,.045,.11].forEach((d,k)=>{osc(c,t+d,2900+k*260,2600,.07,.05,'triangle');hiss(c,t+d,'highpass',5000,0,.7,.08,.02)});break;
-    case'fin':slap(c,t,.7);[659,988].forEach((f,i)=>osc(c,t+.08+i*.1,f,0,.15,.35,'triangle'));break;
-    case'turn':osc(c,t,880,0,.07,.25);osc(c,t+.12,1320,0,.05,.3);break;
-    case'pop':osc(c,t,620,980,.08,.09);break;
-    case'bust':osc(c,t,240,150,.13,.3,'square');break;
-    case'bad':osc(c,t,190,150,.12,.16,'square');break;
-    case'win':[523,659,784,1047].forEach((f,i)=>{osc(c,t+i*.11,f,0,.2,.45,'triangle');osc(c,t+i*.11,f*2,0,.05,.3)});break;
-    case'lose':[392,349,311,262].forEach((f,i)=>osc(c,t+i*.16,f,f*.97,.18,.5,'triangle'));break;
-    case'draw':[440,554].forEach((f,i)=>osc(c,t+i*.2,f,0,.16,.5,'triangle'));break;
-  }
+  loadS(c);if(!SLD||!SFX[name])return;ps(c,SFX[name],t,SFX[name]==='tile'?.7:.55);
 }
 function fx(){
   const s=T.s,key=(T.id||'solo')+T.g,me=mySeat();
