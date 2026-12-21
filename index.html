@@ -125,10 +125,11 @@ details p{margin:6px 0}
 .felt.g-mj{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"o1 o2 o3" "mid mid mid" "me me me";align-content:start}
 .g-mj .o2{width:auto;justify-self:stretch}.g-mj .seat{align-self:stretch;align-content:start}
 .mt{--w:34px;position:relative;display:inline-grid;place-items:center;align-content:center;flex:none;width:var(--w);height:calc(var(--w)*1.34);border-radius:calc(var(--w)*.14);background:#fffdf6;color:#1b1b1b;border:1px solid #cfc7b2;box-shadow:0 2px 0 #c9bfa6,0 3px 4px rgba(0,0,0,.35);font-family:"Noto Serif TC","Songti TC",serif;line-height:1.02;user-select:none;-webkit-user-select:none}
-.mt b{font-size:calc(var(--w)*.46);font-weight:900}.mt small{font-size:calc(var(--w)*.34);font-weight:700}
-.mt.s0{color:#b3121f}.mt.s1{color:#1f4fb5}.mt.s2{color:#18794e}.mt.fl{color:#8a4b0f}
-.mt.z b{font-size:calc(var(--w)*.58)}.mt.z4{color:#c8102e}.mt.z5{color:#18794e}
-.mt.z6 b{color:#1f4fb5;border:2px solid currentColor;border-radius:3px;width:58%;height:52%}
+.mt b{font-weight:900;line-height:1}
+.mt.wan{grid-template-rows:auto auto;gap:calc(var(--w)*.03)}
+.mt .wn{font-size:calc(var(--w)*.42);color:#1b2a4a}.mt .wm{font-size:calc(var(--w)*.46);color:#c8102e}
+.mt svg{width:88%;height:88%;display:block}
+.mt.z b{font-size:calc(var(--w)*.66);color:#1b2a4a}.mt.z4 b{color:#c8102e}.mt.z5 b{color:#18794e}
 .mt.bk{background:linear-gradient(#2f8f62,#1d6b47);border:2px solid #fffdf6}
 .mt.xs{--w:22px;box-shadow:0 1px 0 #c9bfa6}.mt.lg{--w:50px}
 .mt.hot{box-shadow:0 0 0 2px var(--gold)}
@@ -150,7 +151,7 @@ details p{margin:6px 0}
 .tutc{overflow:auto;padding:0 18px 18px}
 .tutc h3{margin:16px 0 4px;font:700 18px/1.3 "Noto Serif TC",serif}.tutc p{margin:4px 0}.tutc ul{margin:4px 0;padding-left:1.3em}
 .tutc .demo{display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin:6px 0;padding:8px;border-radius:12px;background:#16704a}
-.tutc .demo .cd{--w:34px}.tutc .demo span.lb{color:#fdf6e3;font-size:14px;margin:0 6px}
+.tutc .demo .cd{--w:34px}.tutc .demo .mt.xs{--w:clamp(22px,calc((100cqw - 70px)/9.6),32px)}.tutc .demo{container-type:inline-size}.tutc .demo span.lb{color:#fdf6e3;font-size:14px;margin:0 6px}
 @media(prefers-reduced-motion:reduce){.hand .cd,.mhand .mt{transition:none}}
 </style>
 </head>
@@ -1006,11 +1007,47 @@ function rBJ(){
 /* ---------- 麻將畫面 ---------- */
 const TN=['一','二','三','四','五','六','七','八','九'];
 let MSEL=-1,MDISP=[];
+/* 牌面：筒子畫圓、條子畫竹、一條畫鳥，萬子和字牌照實際牌的寫法 */
+const MB='#1f4fb5',MR='#c8102e',MG='#18794e';
+const pip=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="none" stroke="${c}" stroke-width="${(r*.28).toFixed(2)}"/><circle cx="${x}" cy="${y}" r="${(r*.52).toFixed(2)}" fill="${c}"/><circle cx="${x}" cy="${y}" r="${(r*.2).toFixed(2)}" fill="#fffdf6"/>`;
+const PIN=[
+  [[15,20,11.5,MB]],
+  [[15,11,7,MG],[15,29,7,MB]],
+  [[8,9,5.6,MB],[15,20,5.6,MR],[22,31,5.6,MG]],
+  [[9,11,6,MB],[21,11,6,MG],[9,29,6,MG],[21,29,6,MB]],
+  [[8,9,5.2,MB],[22,9,5.2,MG],[15,20,5.2,MR],[8,31,5.2,MG],[22,31,5.2,MB]],
+  [[9,8,5,MG],[21,8,5,MG],[9,20,5,MR],[21,20,5,MR],[9,32,5,MR],[21,32,5,MR]],
+  [[6,6,4,MG],[15,9.5,4,MG],[24,13,4,MG],[9,24,4.6,MR],[21,24,4.6,MR],[9,34,4.6,MR],[21,34,4.6,MR]],
+  [[9,6,4.3,MB],[21,6,4.3,MB],[9,15.3,4.3,MB],[21,15.3,4.3,MB],[9,24.7,4.3,MB],[21,24.7,4.3,MB],[9,34,4.3,MB],[21,34,4.3,MB]],
+  [[6,8,4.3,MB],[15,8,4.3,MB],[24,8,4.3,MB],[6,20,4.3,MR],[15,20,4.3,MR],[24,20,4.3,MR],[6,32,4.3,MG],[15,32,4.3,MG],[24,32,4.3,MG]]];
+const stick=(x,y,h,c)=>`<rect x="${x-2.1}" y="${y-h/2}" width="4.2" height="${h}" rx="1.9" fill="${c}"/><rect x="${x-2.8}" y="${y-.8}" width="5.6" height="1.6" rx=".7" fill="${c}"/><rect x="${x-.45}" y="${y-h/2+1.2}" width=".9" height="${h-2.4}" fill="#fffdf6" opacity=".55"/>`;
+const SOU=[null,
+  [[15,11,MG],[15,29,MG]],
+  [[15,11,MG],[9,29,MG],[21,29,MG]],
+  [[9,11,MG],[21,11,MG],[9,29,MG],[21,29,MG]],
+  [[7,11,MG],[23,11,MG],[15,20,MR],[7,29,MG],[23,29,MG]],
+  [[7,11,MG],[15,11,MG],[23,11,MG],[7,29,MB],[15,29,MB],[23,29,MB]],
+  [[15,7,MR],[7,21,MG],[15,21,MG],[23,21,MG],[7,33,MG],[15,33,MG],[23,33,MG]],
+  [[5,11,MG],[11.7,11,MG],[18.3,11,MG],[25,11,MG],[5,29,MB],[11.7,29,MB],[18.3,29,MB],[25,29,MB]],
+  [[7,8,MG],[15,8,MR],[23,8,MB],[7,20,MG],[15,20,MR],[23,20,MB],[7,32,MG],[15,32,MR],[23,32,MB]]];
+const BIRD=`<path d="M6 30 C4 22 9 14 16 14 C21 14 23 18 22 22 C26 21 27 25 24 27 C21 30 14 33 6 30Z" fill="${MG}"/><circle cx="21" cy="11" r="4.2" fill="${MR}"/><path d="M24.5 11 L28 12.2 L24.5 13.2Z" fill="#d79a1e"/><circle cx="22" cy="10.3" r=".9" fill="#fffdf6"/><path d="M6 30 L2 36 M8 31 L6 37 M11 31.5 L11 38" stroke="${MB}" stroke-width="1.6" stroke-linecap="round"/><path d="M11 22 C14 20 17 21 19 24" stroke="#fffdf6" stroke-width="1.2" fill="none"/>`;
+const svgF=b=>`<svg viewBox="0 0 30 40" aria-hidden="true">${b}</svg>`;
+const FACE=[];
+function face(k){
+  if(FACE[k])return FACE[k];let f;
+  if(k<9)f=`<b class="wn">${TN[k]}</b><b class="wm">萬</b>`;
+  else if(k<18)f=svgF(PIN[k-9].map(a=>pip(...a)).join(''));
+  else if(k<27)f=svgF(k===18?BIRD:SOU[k-18].map(([x,y,c])=>stick(x,y,k-18>=6?9.5:13,c)).join(''));
+  else if(k<33)f=`<b>${'東南西北中發'[k-27]}</b>`;
+  else if(k===33)f=svgF(`<rect x="5" y="6" width="20" height="28" rx="2" fill="none" stroke="${MB}" stroke-width="2.2"/><rect x="8.5" y="9.5" width="13" height="21" rx="1" fill="none" stroke="${MB}" stroke-width="1"/>`);
+  else{const n=k-34,c=n<4?MR:MB;f=svgF(`<g fill="${c}" opacity=".9">${[0,72,144,216,288].map(a=>`<ellipse cx="15" cy="12" rx="3.2" ry="5" transform="rotate(${a} 15 17)"/>`).join('')}</g><circle cx="15" cy="17" r="2.4" fill="#d79a1e"/><text x="15" y="35.5" text-anchor="middle" font-size="9" font-weight="900" fill="${c}">${MJ.FL[n]}</text><text x="26" y="7.5" text-anchor="middle" font-size="6" font-weight="700" fill="${c}">${n%4+1}</text>`)}
+  return FACE[k]=f;
+}
+const TNAME=k=>MJ.tn(k);
 function mt(k,x){
   if(k<0)return`<span class="mt bk ${x||''}"></span>`;
-  if(k<27){const q=k/9|0;return`<span class="mt s${q} ${x||''}"><b>${TN[k%9]}</b><small>${'萬筒條'[q]}</small></span>`}
-  if(k<34)return`<span class="mt z z${k-27} ${x||''}"><b>${k===33?'':'東南西北中發白'[k-27]}</b></span>`;
-  return`<span class="mt fl ${x||''}"><b>${MJ.FL[k-34]}</b><small>${(k-34)%4+1}</small></span>`;
+  const cls=k<9?'wan':k<27?'pic':k<33?'z z'+(k-27):k===33?'pic':'pic fl';
+  return`<span class="mt ${cls} ${x||''}" title="${TNAME(k)}" aria-label="${TNAME(k)}">${face(k)}</span>`;
 }
 function meldH(m){const ks=m.t==='chow'?[m.k,m.k+1,m.k+2]:m.t==='pong'?[m.k,m.k,m.k]:[m.k,m.k,m.k,m.k];
   return`<span class="meld">${ks.map((k,n)=>mt(m.t==='ckong'&&(n===0||n===3)?-1:k,'xs')).join('')}</span>`}
@@ -1151,7 +1188,7 @@ const TUT={
     ['一場怎麼算','一場打 10 局，每人從 1000 籌碼開始，輸光就觀戰到這場結束。10 局打完照籌碼排名，計分表記每局輸贏。']],
   mj:()=>[
     ['目標',`湊成 <b>5 組 + 1 對</b>，一共 17 張就能胡牌。組有兩種：<ul><li><b>順子</b>：同花色連續三張。</li><li><b>刻子</b>：三張一樣。</li></ul><div class="demo">${[2,3,4].map(k=>mt(k,'')).join('')}<span class="lb">順子</span>${[31,31,31].map(k=>mt(k,'')).join('')}<span class="lb">刻子</span>${[13,13].map(k=>mt(k,'')).join('')}<span class="lb">一對</span></div>`],
-    ['有哪些牌',`萬、筒、條三種花色各有一到九，每種牌四張；字牌有東南西北中發白；另外八張花牌。<div class="demo">${[0,9,18,27,31,32,33,34].map(k=>mt(k,'')).join('')}</div>`],
+    ['有哪些牌',`萬、筒、條三種花色各有一到九，每種牌四張。筒子看圓圈有幾個，條子看竹子有幾根，一條畫成一隻鳥。<div class="demo"><span class="lb">萬</span>${[0,1,2,3,4,5,6,7,8].map(k=>mt(k,'xs')).join('')}</div><div class="demo"><span class="lb">筒</span>${[9,10,11,12,13,14,15,16,17].map(k=>mt(k,'xs')).join('')}</div><div class="demo"><span class="lb">條</span>${[18,19,20,21,22,23,24,25,26].map(k=>mt(k,'xs')).join('')}</div>字牌有東南西北中發白（白板是一個方框），另外八張花牌（春夏秋冬、梅蘭菊竹）。<div class="demo">${[27,28,29,30,31,32,33,34,38].map(k=>mt(k,'xs')).join('')}</div>`],
     ['一輪怎麼打','莊家拿 17 張先打一張，其他人拿 16 張。之後輪到你就自動摸一張，再選一張打出去。摸到花牌會自動放旁邊，再補一張。'],
     ['吃、碰、槓','別人打出的牌你用得到時，畫面會跳出按鈕：<ul><li><b>吃</b>：只有下一家可以吃，拿來湊成順子。</li><li><b>碰</b>：手上有兩張一樣的，任何人打出第三張都能碰。</li><li><b>槓</b>：湊滿四張一樣，槓完從牌尾補一張。手上自己摸到四張也能「暗槓」。</li></ul>不要就按「過」。吃碰槓之後，那組會亮在桌上，不能再拆。'],
     ['胡牌','輪到你時剛好湊滿，會出現「自摸」；別人打出你要的最後一張，會出現「胡！」。'],
